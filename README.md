@@ -18,10 +18,8 @@ Friday is a personal assistant project built on the Silky local voice-assistant 
 ## What is intentionally not included
 
 - Model weights, inference binaries, and downloaded engine assets.
-- Your personal `config.toml`, memories, reminders, task definitions, indexes, Spotify tokens, or remote-access token.
+- Personal `config.toml`, memories, reminders, task definitions, indexes, Spotify tokens, or remote-access token.
 - Python virtual environments, caches, build outputs, or the previous machine's Git history.
-
-This keeps the GitHub repository small and prevents personal data or credentials from being published. Runtime files are created locally.
 
 ## Requirements
 
