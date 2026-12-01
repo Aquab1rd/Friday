@@ -1,0 +1,32 @@
+# Local configuration and private state
+config.toml
+data/*
+!data/README.md
+*.token
+*_tokens.json
+*_client_id.txt
+.env
+.env.*
+!.env.example
+
+# Models, environments, generated indexes and builds
+.venv/
+venv/
+models/
+index/
+engines/**/target/
+engines/**/node_modules/
+dist/
+build/
+*.spec
+*.log
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+
+# OS/editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

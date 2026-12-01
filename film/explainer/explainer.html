@@ -1,0 +1,663 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Silky explainer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=block" rel="stylesheet">
+<!--
+  The explainer's picture. Everything on screen is a pure function of time: draw(t) sets every element for
+  instant t, so render.mjs can step it frame by frame and a preview can seek anywhere. It follows
+  out/timeline.json (make_audio.py): when each phrase and word is spoken, when each recorded take plays and what
+  the daemon reported during it. The takes' frames come from the launch film's cut (../out/frames/<shot>/).
+    render:   node render.mjs          preview with sound:   node render.mjs --serve
+-->
+<style>
+  :root {
+    --blue: #2563EB; --paper: #F8FAFC; --ink: #0F172A; --slate: #64748B; --line: #CBD5E1;
+    --soft: #DBEAFE; --mist: #EFF6FF; --card: #FFFFFF; --edge: #E2E8F0;
+  }
+  html, body { margin: 0; height: 100%; background: #0B1220; overflow: hidden; }
+  body { display: grid; place-items: center; font-family: Inter, system-ui, sans-serif; color: var(--ink);
+         -webkit-font-smoothing: antialiased; font-feature-settings: "ss01", "cv11"; }
+  #stage { position: relative; width: 1920px; height: 1080px; background: var(--paper); overflow: hidden;
+           transform-origin: 0 0; flex: none; }
+  #stage > * { position: absolute; }
+  svg { overflow: visible; }
+
+  /* kinetic type */
+  .kl { white-space: nowrap; letter-spacing: -0.035em; line-height: 1.04; font-weight: 800; }
+  .kl .w { display: inline-block; margin-right: .24em; will-change: transform, opacity; position: relative; }
+  .kl .w:last-child { margin-right: 0; }
+  .kl .e { color: var(--blue); }
+
+  /* the Silky overlay, redrawn light for the illustrated scenes */
+  #overlay { left: 1430px; top: 56px; width: 434px; height: 152px; background: var(--card); border: 1.5px solid var(--edge);
+             border-radius: 22px; box-shadow: 0 18px 50px -18px rgba(15, 23, 42, .25); display: flex; align-items: center;
+             gap: 22px; padding: 0 26px; box-sizing: border-box; }
+  #overlay .txt { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+  #overlay .name { font: 600 14px Inter; letter-spacing: .18em; color: var(--slate); }
+  #overlay .status { font: 600 22px Inter; letter-spacing: -.01em; white-space: nowrap; }
+  #overlay .meta { display: flex; gap: 10px; align-items: center; height: 30px; }
+  .chip { font: 600 15px Inter; padding: 5px 12px; border-radius: 99px; border: 1.5px solid var(--blue); color: var(--blue);
+          background: var(--mist); white-space: nowrap; display: inline-flex; gap: 6px; align-items: center; }
+  .chip.wait { border-style: dashed; color: var(--slate); border-color: var(--line); background: var(--paper); }
+  .timing { font: 500 14px Inter; color: var(--slate); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  .win { background: var(--card); border: 1.5px solid var(--edge); border-radius: 20px;
+         box-shadow: 0 30px 70px -30px rgba(15, 23, 42, .30); overflow: hidden; }
+  .bar { height: 50px; border-bottom: 1.5px solid var(--edge); display: flex; align-items: center; gap: 9px; padding: 0 20px;
+         font: 600 16px Inter; color: var(--slate); }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--edge); }
+  .bubble { font: 500 30px Inter; letter-spacing: -.01em; background: var(--mist); border: 1.5px solid var(--soft);
+            color: var(--ink); padding: 18px 26px; border-radius: 26px 26px 26px 8px; display: flex; gap: 14px; align-items: center;
+            white-space: nowrap; }
+  .label { font: 600 22px Inter; letter-spacing: -.01em; }
+  .small { font: 500 17px Inter; color: var(--slate); }
+  .num { font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.04em; color: var(--blue); }
+  .pill { font: 600 18px Inter; color: #fff; background: var(--blue); padding: 6px 14px; border-radius: 99px; white-space: nowrap; }
+  .card { background: var(--card); border: 1.5px solid var(--edge); border-radius: 28px;
+          box-shadow: 0 30px 60px -30px rgba(15, 23, 42, .25); }
+
+  /* the recorded takes */
+  #take { left: 188px; top: 128px; width: 1544px; height: 820px; border-radius: 24px; overflow: hidden; background: #0B1220;
+          box-shadow: 0 40px 90px -40px rgba(15, 23, 42, .55); }
+  #take img { position: absolute; left: 0; top: 0; width: 1544px; height: 820px; transform-origin: 0 0; }
+  #take .flash { position: absolute; inset: 0; background: #fff; }
+  #take .cut { position: absolute; left: 24px; top: 22px; font: 600 16px Inter; color: #fff; background: rgba(15, 23, 42, .78);
+               border: 1.5px solid rgba(255, 255, 255, .25); padding: 7px 14px; border-radius: 99px; letter-spacing: .02em; }
+  #take .log { position: absolute; left: 28px; bottom: 26px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+  .say { font: 600 28px Inter; letter-spacing: -.01em; color: var(--ink); background: #fff; padding: 14px 22px;
+         border-radius: 22px 22px 22px 6px; display: flex; gap: 12px; align-items: center; white-space: nowrap;
+         box-shadow: 0 16px 40px -16px rgba(0, 0, 0, .6); }
+  .say.silky { background: var(--blue); color: #fff; border-radius: 22px 22px 6px 22px; font-weight: 500; }
+  .say .w { display: inline-block; }
+  .step { font: 600 19px Inter; color: #fff; background: rgba(37, 99, 235, .92); padding: 7px 14px; border-radius: 99px;
+          white-space: nowrap; font-variant-numeric: tabular-nums; box-shadow: 0 10px 30px -10px rgba(0, 0, 0, .6); }
+  .step b { font-weight: 800; }
+  #takeHead { left: 188px; top: 44px; width: 1544px; height: 60px; }
+  #takeHead .real { position: absolute; right: 0; top: 10px; display: flex; gap: 14px; align-items: center; }
+  #takeHead .rec { width: 12px; height: 12px; border-radius: 50%; background: #EF4444; display: inline-block; margin-right: 8px; }
+
+  #beats { left: 140px; top: 1000px; display: flex; gap: 12px; align-items: center; }
+  #beats i { width: 56px; height: 5px; border-radius: 9px; background: var(--edge); display: block; }
+  #beats span { font: 600 14px Inter; letter-spacing: .16em; color: var(--slate); text-transform: uppercase; margin-left: 10px; }
+  .endc { left: 0; top: 0; width: 1920px; height: 1080px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; }
+  #start { position: fixed; inset: 0; display: grid; place-items: center; color: #fff; font: 600 20px Inter; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script>
+"use strict";
+// ------------------------------------------------------------------ tools
+const BLUE = "#2563EB", INK = "#0F172A", SLATE = "#64748B", LINE = "#CBD5E1", SOFT = "#DBEAFE", MIST = "#EFF6FF", EDGE = "#E2E8F0";
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, x) => a + (b - a) * x;
+const p = (t, a, d) => clamp((t - a) / d);                   // progress of a move that starts at a and lasts d
+const eo = (x) => 1 - Math.pow(1 - x, 3);
+const eio = (x) => (x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const back = (x) => { const c = 1.6; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+const win = (t, a, b, fi = .3, fo = .3) => Math.min(eo(p(t, a, fi)), 1 - eio(p(t, b - fo, fo)));  // in at a, out by b
+const NS = "http://www.w3.org/2000/svg";
+const stage = document.getElementById("stage");
+function S(tag, attrs = {}, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function H(tag, cls, parent, html, style) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (html != null) e.innerHTML = html;
+  if (style) Object.assign(e.style, style);
+  (parent || stage).appendChild(e);
+  return e;
+}
+const px = (v) => v + "px";
+function show(el, a, transform) {          // opacity a; hidden entirely when a is ~0 so it costs nothing
+  el.style.display = a < 0.002 ? "none" : "";
+  el.style.opacity = a;
+  if (transform != null) el.style.transform = transform;
+}
+function sshow(el, a, transform) {
+  el.style.display = a < 0.002 ? "none" : "";
+  el.setAttribute("opacity", a);
+  if (transform != null) el.setAttribute("transform", transform);
+}
+
+// ------------------------------------------------------------------ timeline
+let T = null;
+const P = (id) => T.byId[id];               // a phrase {t0, t1, words} or a take {t0, t1, notes, cuts, ...}
+const norm = (w) => w.toLowerCase().replace(/[^a-z0-9']/g, "");
+// when a displayed word is spoken: the first unused spoken word that matches it, else just after the last one
+function wordTimes(id, shown) {
+  const said = P(id).words, out = [];
+  let k = 0, last = P(id).t0 - 0.05;
+  for (const w of shown) {
+    let hit = -1;
+    for (let j = k; j < said.length; j++) if (norm(said[j].w) === norm(w)) { hit = j; break; }
+    if (hit >= 0) { last = said[hit].t0; k = hit + 1; } else last += 0.08;
+    out.push(last);
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------ kinetic lines
+const lines = [];
+// o: {id, x, y, size, parts: [[text, style]], align, out, dx, dy, weight, color, at (a fixed time instead of the speech)}
+function kline(o) {
+  const d = H("div", "kl", stage, null, { top: px(o.y), fontSize: px(o.size), fontWeight: o.weight || 800, color: o.color || INK });
+  if (o.align === "center") Object.assign(d.style, { left: "0px", width: "1920px", textAlign: "center" });
+  else d.style.left = px(o.x);
+  const spans = [];
+  for (const [text, style] of o.parts) for (const w of text.split(" ")) spans.push(H("span", "w" + (style ? " " + style : ""), d, w));
+  const L = { o, d, spans, at: [] };
+  lines.push(L);
+  return L;
+}
+function timeLines() {
+  for (const L of lines) {
+    const shown = L.spans.map((s) => s.textContent);
+    const at = typeof L.o.at === "function" ? L.o.at() : L.o.at;
+    L.at = at != null ? shown.map((_, i) => at + i * (L.o.step ?? 0.07)) : wordTimes(L.o.id, shown);
+    L.outAt = typeof L.o.out === "function" ? L.o.out() : L.o.out;
+  }
+}
+function drawLines(t) {
+  for (const L of lines) {
+    if (t < L.at[0] - 0.1 || t > L.outAt + 0.5) { L.d.style.display = "none"; continue; }
+    L.d.style.display = "";
+    const e = eio(p(t, L.outAt, 0.35));
+    L.d.style.opacity = 1 - e;
+    L.d.style.transform = `translate(${(L.o.dx ?? 0) * e}px, ${(L.o.dy ?? -30) * e}px)`;
+    L.spans.forEach((s, i) => {
+      const a = eo(p(t, L.at[i] - 0.05, 0.26));
+      const pop = s.classList.contains("e") ? lerp(1.18, 1, eo(p(t, L.at[i] - 0.05, 0.4))) : 1;
+      s.style.opacity = a;
+      s.style.transform = `translateY(${(1 - a) * 0.42}em) scale(${pop})`;
+    });
+  }
+}
+
+// ------------------------------------------------------------------ icons (drawn in a 100-unit box)
+function icon(kind, parent, color = INK, w = 5) {
+  const g = S("g", { fill: "none", stroke: color, "stroke-width": w, "stroke-linecap": "round", "stroke-linejoin": "round" }, parent);
+  const d = {
+    ear: "M30 40a22 22 0 1 1 40 12c-6 8-14 10-14 20a10 10 0 0 1-18 4 M42 42a8 8 0 1 1 14 6",
+    brain: "M50 18v64 M50 26a14 14 0 0 0-26 6 14 14 0 0 0-6 24 14 14 0 0 0 12 22 12 12 0 0 0 20 4 M50 26a14 14 0 0 1 26 6 14 14 0 0 1 6 24 14 14 0 0 1-12 22 12 12 0 0 1-20 4",
+    speaker: "M22 40h14l18-16v52L36 60H22z M66 38a16 16 0 0 1 0 24 M74 28a28 28 0 0 1 0 44",
+    user: "M50 48a15 15 0 1 0 0-30 15 15 0 0 0 0 30z M22 82c4-16 16-24 28-24s24 8 28 24",
+    cardi: "M16 28h68a6 6 0 0 1 6 6v34a6 6 0 0 1-6 6H16a6 6 0 0 1-6-6V34a6 6 0 0 1 6-6z M10 44h80 M24 62h18",
+    mic: "M50 14a12 12 0 0 1 12 12v22a12 12 0 0 1-24 0V26a12 12 0 0 1 12-12z M28 46a22 22 0 0 0 44 0 M50 68v14 M38 84h24",
+    doc: "M28 12h30l18 18v58H28z M58 12v18h18",
+    eye: "M10 50s14-26 40-26 40 26 40 26-14 26-40 26S10 50 10 50z M50 62a12 12 0 1 0 0-24 12 12 0 0 0 0 24z",
+    wave: "M22 50v0 M34 38v24 M46 26v48 M58 34v32 M70 42v16 M80 50v0",
+    pause: "M38 30v40 M62 30v40",
+    diamond: "M50 22l28 28-28 28-28-28z",
+    bolt: "M54 14L26 56h22l-4 30 30-44H52z",
+  }[kind];
+  S("path", { d }, g);
+  return g;
+}
+
+// ------------------------------------------------------------------ the world: laptop, cloud, network (beats 1, 2 and 5)
+const world = S("svg", { width: 1920, height: 1080, viewBox: "0 0 1920 1080" });
+stage.appendChild(world);
+const cam = S("g", {}, world);
+const LAP = { cx: 960, cy: 535 };
+const lap = S("g", {}, cam);
+const lapScreen = S("rect", { x: 680, y: 360, width: 560, height: 350, rx: 22, fill: "#fff", stroke: INK, "stroke-width": 4, pathLength: 1 }, lap);
+const lapBase = S("path", { d: "M600 712h720l-26 22a14 14 0 0 1-9 4H635a14 14 0 0 1-9-4z", fill: "#fff", stroke: INK, "stroke-width": 4, "stroke-linejoin": "round", pathLength: 1 }, lap);
+const lapNotch = S("path", { d: "M900 712h120v6a6 6 0 0 1-6 6h-108a6 6 0 0 1-6-6z", fill: EDGE }, lap);
+const wave = S("g", {}, cam);
+const waveBars = [...Array(9)].map((_, i) => S("rect", { x: -88 + i * 20, width: 10, rx: 5, fill: BLUE }, wave));
+const cloud = S("g", {}, cam);
+S("path", { d: "M-78 44h150a44 44 0 0 0 4-88 62 62 0 0 0-118-12A48 48 0 0 0-78 44z", fill: "#fff", stroke: INK, "stroke-width": 4, "stroke-linejoin": "round" }, cloud);
+const servers = S("g", {}, cam);
+for (let i = 0; i < 3; i++) {
+  S("rect", { x: 0, y: i * 40, width: 92, height: 32, rx: 8, fill: "#fff", stroke: INK, "stroke-width": 3.5 }, servers);
+  S("circle", { cx: 18, cy: i * 40 + 16, r: 4, fill: BLUE }, servers);
+  S("path", { d: `M40 ${i * 40 + 16}h36`, stroke: LINE, "stroke-width": 4, "stroke-linecap": "round" }, servers);
+}
+const NET = [[1170, 420], [1330, 260], [1440, 250]];
+const bez = (u) => { const [a, b, c] = NET; return [lerp(lerp(a[0], b[0], u), lerp(b[0], c[0], u), u), lerp(lerp(a[1], b[1], u), lerp(b[1], c[1], u), u)]; };
+const packets = [...Array(16)].map(() => S("circle", { r: 4.5, fill: BLUE }, cam));
+const lock = S("g", {}, cam);
+S("rect", { x: -22, y: -6, width: 44, height: 34, rx: 8, fill: "#fff", stroke: INK, "stroke-width": 4 }, lock);
+const shackle = S("path", { d: "M-12 -6v-10a12 12 0 0 1 24 0v10", fill: "none", stroke: INK, "stroke-width": 4, "stroke-linecap": "round" }, lock);
+S("circle", { cx: 0, cy: 11, r: 3.5, fill: INK }, lock);
+const models = ["ear", "brain", "speaker"].map((k, i) => {
+  const g = S("g", {}, cam);
+  icon(k, g, BLUE, 5).setAttribute("transform", "translate(-38 -50) scale(.76)");
+  S("text", { y: 54, "text-anchor": "middle", "font-family": "Inter", "font-weight": 600, "font-size": 20, fill: SLATE }, g).textContent = ["hear", "think", "speak"][i];
+  return g;
+});
+const fence = S("rect", { x: 560, y: 310, width: 800, height: 470, rx: 40, fill: "none", stroke: BLUE, "stroke-width": 4, "stroke-dasharray": "14 12" }, cam);
+const fenceTag = H("div", "pill", stage, "on this laptop", { left: "590px", top: "290px" });
+const ringOnLap = S("g", {}, cam);
+S("circle", { r: 54, fill: "none", stroke: SOFT, "stroke-width": 10 }, ringOnLap);
+const ringLapDot = S("circle", { r: 22, fill: BLUE }, ringOnLap);
+
+// ------------------------------------------------------------------ the desktop (beats 2 and 3)
+const desk = H("div", "", stage, null, { left: 0, top: 0, width: "1920px", height: "1080px", background: "#fff" });
+const task = H("div", "", desk, null, { position: "absolute", left: 0, bottom: 0, width: "1920px", height: "64px", borderTop: "1.5px solid " + EDGE, background: "#FBFCFE" });
+for (let i = 0; i < 5; i++) H("div", "", task, null, { position: "absolute", left: px(860 + i * 44), top: "18px", width: "28px", height: "28px", borderRadius: "8px", background: i === 2 ? SOFT : EDGE });
+
+const ov = H("div", "", stage); ov.id = "overlay";
+const ovRing = S("svg", { width: 76, height: 76, viewBox: "-38 -38 76 76" }); ov.appendChild(ovRing);
+S("circle", { r: 30, fill: "none", stroke: SOFT, "stroke-width": 6 }, ovRing);
+const ovArc = S("circle", { r: 30, fill: "none", stroke: BLUE, "stroke-width": 6, "stroke-linecap": "round", pathLength: 100, transform: "rotate(-90)", "stroke-dasharray": "0 100" }, ovRing);
+const ovDot = S("circle", { r: 12, fill: BLUE }, ovRing);
+const ovEye = icon("eye", ovRing, BLUE, 7); ovEye.setAttribute("transform", "translate(-17 -17) scale(.34)");
+const ovTxt = H("div", "txt", ov);
+H("div", "name", ovTxt, "SILKY");
+const ovStatus = H("div", "status", ovTxt, "Listening");
+const ovMeta = H("div", "meta", ovTxt);
+const ovChip = H("span", "chip", ovMeta, "");
+
+// ------------------------------------------------------------------ beat 1 type
+kline({ id: "p1", x: 140, y: 118, size: 78, parts: [["Every time you", ""], ["talk", "e"]], out: () => P("p3").t0 - 0.35 });
+kline({ id: "p2", x: 140, y: 210, size: 78, parts: [["your voice", ""], ["leaves the room.", "e"]], out: () => P("p3").t0 - 0.35, dx: 160, dy: 0 });
+kline({ id: "p3", align: "center", y: 150, size: 104, parts: [["What if it", ""], ["didn't?", "e"]], out: () => P("p4").t0 - 0.6 });
+
+// ------------------------------------------------------------------ beat 2
+const wordmark = H("div", "kl", stage, 'Silky<span style="color:#2563EB">.</span>', { left: 0, width: "1920px", textAlign: "center", top: "430px", fontSize: "190px" });
+kline({ id: "p5", x: 140, y: 300, size: 84, parts: [["Say its", ""], ["name.", "e"]], out: () => P("p6").t0 - 0.2 });
+kline({ id: "p5", x: 140, y: 392, size: 84, parts: [["Say what you", ""], ["want.", "e"]], out: () => P("p6").t0 - 0.2 });
+const bubble1 = H("div", "bubble", stage, "", { left: "140px", top: "560px" });
+const micG = S("svg", { width: 34, height: 34, viewBox: "0 0 100 100" }); icon("mic", micG, BLUE, 8); bubble1.appendChild(micG);
+H("span", "", bubble1, "“Silky, open the calculator”");
+const calc = H("div", "win", stage, null, { left: "1010px", top: "270px", width: "400px", height: "600px" });
+H("div", "bar", calc, '<i class="dot"></i><i class="dot"></i><i class="dot"></i><span style="margin-left:10px">Calculator</span>');
+H("div", "", calc, "0", { font: "300 84px Inter", textAlign: "right", padding: "26px 30px 18px", letterSpacing: "-.03em" });
+const keys = H("div", "", calc, null, { display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "10px", padding: "0 22px" });
+["C", "±", "%", "÷", "7", "8", "9", "×", "4", "5", "6", "−", "1", "2", "3", "+", "0", ".", "⌫", "="].forEach((k, i) =>
+  H("div", "", keys, k, { height: "62px", borderRadius: "14px", display: "grid", placeItems: "center", font: "500 24px Inter",
+    background: k === "=" ? BLUE : (i % 4 === 3 ? MIST : "#F1F5F9"), color: k === "=" ? "#fff" : (i % 4 === 3 ? BLUE : INK) }));
+kline({ id: "p6", align: "center", y: 120, size: 76, parts: [["Models", ""], ["on your own laptop", "e"], ["do the rest.", ""]], out: () => P("p7").t0 - 0.35 });
+
+// ------------------------------------------------------------------ beat 3a: the recorded takes
+const takeHead = H("div", ""); takeHead.id = "takeHead";
+const realTag = H("div", "real", takeHead, '<span class="pill"><i class="rec"></i>REAL RECORDING</span><span class="small">RTX 3050 laptop · real time · its own sound</span>');
+const take = H("div", ""); take.id = "take";
+const takeImg = H("img", "", take); takeImg.alt = "";
+const flash = H("div", "flash", take);
+const cutTag = H("div", "cut", take, "");
+const log = H("div", "log", take);
+kline({ id: "p7", x: 188, y: 50, size: 52, parts: [["Here it is,", ""], ["for real.", "e"]], out: () => P("F1").t0 + 0.25 });
+kline({ id: "F1", x: 188, y: 50, size: 52, parts: [["Fix the grammar of", ""], ["what I selected", "e"]], at: () => P("F1").t0 + 0.3, out: () => P("p8").t0 - 0.2 });
+kline({ id: "p8", x: 188, y: 50, size: 52, parts: [["It finds files by", ""], ["what they're about.", "e"]], out: () => P("F2").t0 + 0.4 });
+kline({ id: "F2", x: 188, y: 50, size: 52, parts: [["Find files by", ""], ["meaning", "e"]], at: () => P("F2").t0 + 0.45, out: () => P("F2").t1 - 0.2 });
+// camera moves inside the take, in the recording's own pixels (1920x1020): [shot seconds, centre x, centre y, zoom]
+const MOVES = {
+  grammar: [[0, 960, 510, 1], [3.7, 960, 510, 1], [4.8, 800, 400, 1.55]],
+  files: [[0, 960, 510, 1], [4.7, 960, 510, 1], [5.7, 1715, 230, 2.25]],   // its overlay hides while the command is spoken
+};
+const camAt = (shot, s) => {
+  const m = MOVES[shot];
+  let i = 0; while (i < m.length - 1 && s >= m[i + 1][0]) i++;
+  if (i === m.length - 1) return m[i].slice(1);
+  const k = eio(clamp((s - m[i][0]) / (m[i + 1][0] - m[i][0])));
+  return [1, 2, 3].map((j) => lerp(m[i][j], m[i + 1][j], k));
+};
+// the daemon's log for each take, as chips: built once the timeline is known
+let logItems = [];
+function buildLog() {
+  for (const id of ["F1", "F2"]) {
+    const f = P(id);
+    const cmd = H("div", "say", log, "");
+    const mic = S("svg", { width: 28, height: 28, viewBox: "0 0 100 100" }); icon("mic", mic, BLUE, 9); cmd.appendChild(mic);
+    const wrap = H("span", "", cmd);
+    const words = f.command.split(" ").map((w) => { const s = H("span", "", wrap, w); wrap.append(" "); return s; });
+    // the command is spoken from about 0.35 s into the take for about 3.3 s (the synthesized voice in the take)
+    logItems.push({ el: cmd, id, t0: f.t0 + 0.1, words, wt: words.map((_, i) => f.t0 + 0.15 + i * 3.2 / words.length) });
+    for (const n of f.notes) {
+      let html = null, cls = "step";
+      if (n.type === "timing" && n.step === "decide") html = `chose a tool · <b>${(n.ms / 1000).toFixed(2)} s</b>`;
+      if (n.type === "done") html = `${n.name.replaceAll("_", " ")} ✓ · <b>${n.ms} ms</b>`;
+      if (n.type === "card") html = `showed ${n.title}`;
+      if (n.type === "timing" && n.step === "reply") html = `wrote the reply · <b>${(n.ms / 1000).toFixed(2)} s</b>`;
+      if (n.type === "said") { html = "“" + n.text.replace(/^"|"$/g, "").replace(/"/g, "") + "”"; cls = "say silky"; }
+      if (html) logItems.push({ el: H("div", cls, log, html), id, t0: n.t, said: n.type === "said" });
+    }
+  }
+}
+function drawTake(t) {
+  const F1 = P("F1"), F2 = P("F2");
+  const on = win(t, P("p7").t0 + 0.1, F2.t1 + 0.15, 0.4, 0.4);
+  const rise = (1 - eo(p(t, P("p7").t0 + 0.1, 0.5))) * 60, leave = eio(p(t, F2.t1 - 0.25, 0.4)) * -60;
+  show(take, on, `translateY(${rise + leave}px)`);
+  show(takeHead, on);
+  show(realTag, Math.min(on, eo(p(t, P("p7").t0 + 0.4, 0.3))));
+  if (on <= 0) return;
+  // which take, and where in it: before F1 hold its first frame, between the two hold F1's last then F2's first
+  const f = t < (F1.t1 + P("p8").t0) / 2 + 0.25 ? F1 : F2;
+  const s = clamp(t - f.t0, 0, f.t1 - f.t0) + f.from;
+  const n = Math.min(f.frames, Math.max(1, Math.floor(s * 30) + 1));
+  const src = `../out/frames/${f.shot}/${String(n).padStart(5, "0")}.jpg`;
+  if (!takeImg.src.endsWith(src.slice(2))) takeImg.src = src;
+  const [cx, cy, z] = camAt(f.shot, s), k = 1544 / 1920, W = 1544, Hh = 820;
+  const tx = clamp(W / 2 - z * cx * k, W - z * W, 0), ty = clamp(Hh / 2 - z * cy * k, Hh - z * Hh, 0);
+  takeImg.style.transform = `translate(${tx}px, ${ty}px) scale(${z})`;
+  // the swap between the takes dips through the frame's dark background
+  const swap = (F1.t1 + P("p8").t0) / 2 + 0.25;
+  takeImg.style.opacity = 1 - Math.max(0, 1 - Math.abs(t - swap) / 0.25);
+  // a cut already in the take is marked, the way the launch film does
+  const c = f.cuts.find((c) => t >= c.t - 0.05 && t < c.t + 1.6);
+  show(cutTag, c ? win(t, c.t, c.t + 1.6, 0.15, 0.3) : 0);
+  if (c) cutTag.textContent = `cut · ${c.skipped} s skipped`;
+  show(flash, c ? 0.5 * (1 - p(t, c.t, 0.18)) : 0);
+  // the log: the newest few entries of the current take
+  const live = logItems.filter((it) => it.id === (f === F1 ? "F1" : "F2") && t >= it.t0 - 0.05 && t < f.t1 + 0.6);
+  const keep = new Set(live.filter((it) => !it.said).slice(-3).concat(live.filter((it) => it.said).slice(-1)));
+  for (const it of logItems) {
+    const vis = keep.has(it);
+    const a = vis ? eo(p(t, it.t0, 0.25)) : 0;
+    show(it.el, a * (it.id === "F1" ? 1 - eio(p(t, P("p8").t0, 0.3)) : 1), `translateY(${(1 - a) * 16}px) scale(${lerp(.92, 1, back(p(t, it.t0, 0.3)))})`);
+    if (it.words) it.words.forEach((w, i) => (w.style.opacity = eo(p(t, it.wt[i], 0.2))));
+  }
+}
+
+// ------------------------------------------------------------------ beat 3b: two quick illustrated scenes
+const s9 = H("div", "", stage, null, { left: 0, top: 0, width: "1920px", height: "1080px" });
+const dl = H("div", "win", s9, null, { position: "absolute", left: "940px", top: "380px", width: "820px", height: "300px" });
+H("div", "bar", dl, '<i class="dot"></i><i class="dot"></i><i class="dot"></i><span style="margin-left:10px">Downloads</span>');
+const dlBody = H("div", "", dl, null, { padding: "40px 48px" });
+H("div", "label", dlBody, "dataset-2026.zip", { fontSize: "26px" });
+const dlTrack = H("div", "", dlBody, null, { marginTop: "26px", height: "18px", borderRadius: "99px", background: "#EEF2F7", overflow: "hidden" });
+const dlFill = H("div", "", dlTrack, null, { height: "100%", width: "0%", background: BLUE, borderRadius: "99px" });
+const dlPct = H("div", "small", dlBody, "0%", { marginTop: "18px", fontVariantNumeric: "tabular-nums", fontSize: "20px" });
+kline({ id: "p9", x: 140, y: 360, size: 90, parts: [["It", ""], ["watches", "e"]], out: () => P("p10").t0 - 0.3, dx: -80, dy: 0 });
+kline({ id: "p9", x: 144, y: 466, size: 46, weight: 700, color: SLATE, parts: [["the screen for you.", ""]], out: () => P("p10").t0 - 0.3, dx: -80, dy: 0 });
+
+const s10 = H("div", "", stage, null, { left: 0, top: 0, width: "1920px", height: "1080px" });
+const memChip = H("div", "chip", s10, "remember · bike lock code", { position: "absolute", left: "980px", top: "300px", fontSize: "22px", padding: "10px 20px" });
+const padlock = S("svg", { width: 640, height: 470, viewBox: "0 0 640 470", style: "position:absolute;left:900px;top:380px" });
+s10.appendChild(padlock);
+S("path", { d: "M200 190v-60a120 120 0 0 1 240 0v60", fill: "none", stroke: INK, "stroke-width": 14, "stroke-linecap": "round" }, padlock);
+S("rect", { x: 70, y: 180, width: 500, height: 270, rx: 46, fill: "#fff", stroke: INK, "stroke-width": 5 }, padlock);
+const dials = [4, 1, 7, 2].map((digit, i) => {
+  const x = 130 + i * 102;
+  S("rect", { x, y: 240, width: 82, height: 150, rx: 16, fill: MIST, stroke: SOFT, "stroke-width": 3 }, padlock);
+  const clip = S("clipPath", { id: "dial" + i }, padlock); S("rect", { x, y: 240, width: 82, height: 150, rx: 16 }, clip);
+  const strip = S("g", {}, S("g", { "clip-path": `url(#dial${i})` }, padlock));
+  for (let n = 0; n < 12; n++)
+    S("text", { x: x + 41, y: 339 + n * 150, "text-anchor": "middle", "font-family": "Inter", "font-weight": 800, "font-size": 68, fill: INK }, strip).textContent = (n + 1) % 10;
+  return { strip, digit };
+});
+kline({ id: "p10", x: 140, y: 380, size: 110, parts: [["It", ""], ["remembers.", "e"]], out: () => P("p11").t0 - 0.5, dx: -80, dy: 0 });
+
+// ------------------------------------------------------------------ beat 4: the pipeline, then the 4 GB card
+const pipe = S("svg", { width: 1920, height: 1080, viewBox: "0 0 1920 1080" }); stage.appendChild(pipe);
+pipe.style.transformOrigin = "960px 560px";
+const pg = S("g", {}, pipe);
+const NODES = [["Wake", "its name", "wave", 260], ["End of turn", "0.3 s pause", "pause", 560], ["Decide", "", "diamond", 860], ["Act", "the tool", "bolt", 1300], ["Speak", "sentence by sentence", "speaker", 1620]];
+const NY = 560;
+const links = [];
+for (let i = 0; i < NODES.length - 1; i++) if (i !== 2) links.push(S("path", { d: `M${NODES[i][3] + 50} ${NY}H${NODES[i + 1][3] - 50}`, stroke: LINE, "stroke-width": 4, pathLength: 1, "stroke-dasharray": 1 }, pg));
+const FAST = "M906 538C1000 400 1160 400 1254 538", SLOW = "M906 582C980 760 1180 760 1254 582";
+const fastPath = S("path", { d: FAST, fill: "none", stroke: LINE, "stroke-width": 4, pathLength: 1, "stroke-dasharray": 1 }, pg);
+const slowPath = S("path", { d: SLOW, fill: "none", stroke: LINE, "stroke-width": 4, pathLength: 1, "stroke-dasharray": 1 }, pg);
+const fastHi = S("path", { d: FAST, fill: "none", stroke: BLUE, "stroke-width": 6, "stroke-linecap": "round", pathLength: 1, "stroke-dasharray": "0 1" }, pg);
+const slowHi = S("path", { d: SLOW, fill: "none", stroke: BLUE, "stroke-width": 6, "stroke-linecap": "round", pathLength: 1, "stroke-dasharray": "0 1" }, pg);
+const d1 = S("g", { transform: "translate(1080 715)" }, pg);
+S("rect", { x: -40, y: -22, width: 80, height: 44, rx: 22, fill: "#fff", stroke: BLUE, "stroke-width": 3.5 }, d1);
+S("text", { y: 8, "text-anchor": "middle", "font-family": "Inter", "font-weight": 700, "font-size": 22, fill: BLUE }, d1).textContent = "d1";
+const rtr = S("g", { transform: "translate(1080 434)" }, pg);
+S("rect", { x: -54, y: -22, width: 108, height: 44, rx: 22, fill: "#fff", stroke: BLUE, "stroke-width": 3.5 }, rtr);
+S("text", { y: 8, "text-anchor": "middle", "font-family": "Inter", "font-weight": 700, "font-size": 20, fill: BLUE }, rtr).textContent = "router";
+const nodes = NODES.map(([name, sub, ic, x]) => {
+  const g = S("g", {}, pg);
+  const c = S("circle", { r: 50, fill: "#fff", stroke: LINE, "stroke-width": 4 }, g);
+  icon(ic, g, INK, 6).setAttribute("transform", "translate(-30 -30) scale(.6)");
+  S("text", { y: 92, "text-anchor": "middle", "font-family": "Inter", "font-weight": 700, "font-size": 26, fill: INK }, g).textContent = name;
+  S("text", { y: 122, "text-anchor": "middle", "font-family": "Inter", "font-weight": 500, "font-size": 18, fill: SLATE }, g).textContent = sub;
+  return { g, c, x };
+});
+const pulse = S("circle", { r: 11, fill: BLUE }, pg);
+const pulseGlow = S("circle", { r: 24, fill: BLUE, opacity: .18 }, pg);
+const count1 = H("div", "", stage, null, { left: "980px", top: "250px", width: "200px", textAlign: "center" });
+const c1n = H("div", "num", count1, "0.00 s", { fontSize: "64px" });
+H("div", "small", count1, "a command it knows", { marginTop: "-2px" });
+const count2 = H("div", "", stage, null, { left: "960px", top: "770px", width: "240px", textAlign: "center" });
+const c2n = H("div", "num", count2, "0.00 s", { fontSize: "64px" });
+H("div", "small", count2, "choosing a tool");
+const pipeNote = H("div", "small", stage, "Times measured in a recorded take on the laptop: router 54–77 ms, d1 decision model 0.34–0.46 s.", { left: "0px", width: "1920px", textAlign: "center", top: "936px", fontSize: "18px" });
+kline({ id: "p11", align: "center", y: 120, size: 70, parts: [["A command it knows:", ""], ["under a tenth of a second.", "e"]], out: () => P("p12").t0 - 0.25 });
+kline({ id: "p12", align: "center", y: 120, size: 70, parts: [["Picking the right tool:", ""], ["under half.", "e"]], out: () => P("p13").t0 - 0.2 });
+const gpu = H("div", "card", stage, null, { left: "510px", top: "380px", width: "900px", height: "380px" });
+const fan = S("svg", { width: 240, height: 240, viewBox: "-120 -120 240 240", style: "position:absolute;left:46px;top:70px" }); gpu.appendChild(fan);
+S("circle", { r: 108, fill: "none", stroke: INK, "stroke-width": 5 }, fan);
+const blades = S("g", {}, fan);
+for (let i = 0; i < 7; i++) S("path", { d: "M0 -14C20 -40 30 -70 10 -92", fill: "none", stroke: BLUE, "stroke-width": 7, "stroke-linecap": "round", transform: `rotate(${i * 360 / 7})` }, blades);
+S("circle", { r: 18, fill: "#fff", stroke: INK, "stroke-width": 5 }, fan);
+const gpuR = H("div", "", gpu, null, { position: "absolute", left: "340px", top: "70px", width: "500px" });
+H("div", "small", gpuR, "LAPTOP GPU MEMORY", { letterSpacing: ".16em", fontSize: "15px", fontWeight: 600 });
+H("div", "num", gpuR, "4 GB", { fontSize: "92px", marginTop: "2px" });
+const vram = H("div", "", gpuR, null, { position: "relative", marginTop: "22px", height: "54px", borderRadius: "14px", background: "#EEF2F7", overflow: "hidden", display: "flex" });
+const blkLLM = H("div", "", vram, "LLM", { height: "100%", background: BLUE, color: "#fff", font: "700 20px Inter", display: "grid", placeItems: "center", width: "0%" });
+const blkD1 = H("div", "", vram, "d1", { height: "100%", background: "#60A5FA", color: "#fff", font: "700 20px Inter", display: "grid", placeItems: "center", width: "0%", borderLeft: "3px solid #fff" });
+H("div", "small", gpuR, "LLM and d1 together: about 3.6 GB · speech runs on the CPU", { marginTop: "14px", fontSize: "17px" });
+kline({ id: "p13", align: "center", y: 140, size: 96, parts: [["All on", ""], ["4 GB.", "e"]], out: () => P("p14").t0 - 0.3 });
+
+// ------------------------------------------------------------------ beat 5
+const promises = [["p14", "user", "No account."], ["p15", "cardi", "No subscription."], ["p16", "mic", "Nobody listening."]].map(([id, ic, text], i) => {
+  const c = H("div", "card", stage, null, { left: px(200 + i * 540), top: "330px", width: "440px", height: "380px" });
+  const g = S("svg", { width: 150, height: 150, viewBox: "0 0 100 100", style: "position:absolute;left:145px;top:56px" }); c.appendChild(g);
+  icon(ic, g, INK, 5);
+  const slash = S("path", { d: "M14 86L86 14", stroke: BLUE, "stroke-width": 8, "stroke-linecap": "round", pathLength: 1, "stroke-dasharray": 1 }, g);
+  H("div", "", c, text, { position: "absolute", left: 0, width: "440px", textAlign: "center", top: "250px", font: "800 44px Inter", letterSpacing: "-.03em" });
+  return { id, c, slash };
+});
+kline({ id: "p17", align: "center", y: 118, size: 120, parts: [["Silky.", "e"]], out: () => T.end - 0.25 });
+kline({ id: "p17", align: "center", y: 262, size: 40, weight: 600, color: SLATE, parts: [["Private, because there's nowhere else for it to go.", ""]], out: () => T.end - 0.25 });
+const endc = H("div", "endc", stage);
+H("div", "kl", endc, 'Silky<span style="color:#2563EB">.</span>', { fontSize: "170px" });
+H("div", "", endc, "A voice assistant that runs on your Windows laptop.", { font: "500 36px Inter", color: SLATE, letterSpacing: "-.01em" });
+H("div", "pill", endc, "github.com/chaoticrs/silky", { fontSize: "26px", padding: "12px 26px", marginTop: "18px" });
+const endnote = H("div", "small", stage, "Recordings are real, at real speed. Other scenes are illustrated. Timings measured on an RTX 3050 Laptop GPU (4 GB).", { left: 0, width: "1920px", textAlign: "center", top: "990px", fontSize: "17px" });
+
+const beatsEl = H("div", ""); beatsEl.id = "beats";
+const beatBars = [...Array(5)].map(() => H("i", "", beatsEl));
+const beatName = H("span", "", beatsEl, "");
+
+// ------------------------------------------------------------------ draw(t)
+function overlayState(t) {      // [status, chip, waiting?, ring mode]   ring mode: listen | work | done | eye
+  const a = (id, o) => P(id).t0 + o;
+  if (t < a("p7", 0)) {
+    if (t < a("p5", 0)) return ["Listening", "", false, "listen"];
+    if (t < a("p5", 1.0)) return ["Hearing you…", "", false, "listen"];
+    if (t < a("p5", 1.4)) return ["Opening", "open_app", true, "work"];
+    return ["Opened Calculator", "open_app ✓", false, "done"];
+  }
+  if (t < a("p10", -0.2)) return t < a("p9", 1.5) ? ["Watching the screen", "watch_screen", true, "eye"] : ["Your download is done", "watch_screen ✓", false, "done"];
+  return t < a("p10", 0.5) ? ["Remembering", "remember", true, "work"] : ["Remembered", "remember ✓", false, "done"];
+}
+
+function draw(t) {
+  const a = (id, o = 0) => P(id).t0 + o;
+
+  // ---- camera: zoom into the laptop screen for beat 2, back out on p6; the laptop returns in beat 5
+  const zIn = eio(p(t, a("p4", -0.55), 0.6)), zOut = eio(p(t, a("p6", -0.1), 0.6));
+  const z = zIn * (1 - zOut);
+  cam.setAttribute("transform", `translate(960 540) scale(${lerp(1, 3.75, z)}) translate(-960 ${-lerp(540, LAP.cy, z)})`);
+  if (t > a("p14", -0.5)) {
+    const r = eo(p(t, a("p17", -0.1), 0.5));
+    cam.setAttribute("transform", `translate(0 ${lerp(80, 60, r)}) translate(960 600) scale(.82) translate(-960 -540)`);
+  }
+  show(world, clamp(win(t, 0, a("p7", -0.15), 0.01, 0.3) + win(t, a("p17", -0.15), T.end, 0.4, 0.3)));
+  const lapDraw = eo(p(t, 0.05, 0.7));
+  lapScreen.setAttribute("stroke-dasharray", `${lapDraw} 1`); lapBase.setAttribute("stroke-dasharray", `${lapDraw} 1`);
+  sshow(lapNotch, lapDraw);
+
+  // ---- beat 1: the voice leaves for the cloud, then comes home
+  const away = eio(p(t, a("p1", 0.7), 0.9)) * (1 - eio(p(t, a("p3", -0.3), 0.5)));
+  const speaking = t < a("p2", 1.2) ? clamp((t - a("p1", 0)) * 4) : 0.4;
+  sshow(wave, win(t, a("p1", -0.25), a("p4", -0.5), 0.25, 0.25), `translate(${lerp(960, 1520, away)} ${lerp(535, 236, away)}) scale(${lerp(1, 0.55, away)})`);
+  waveBars.forEach((b, i) => {
+    const h = 14 + (10 + 52 * Math.abs(Math.sin(t * 7.5 + i * 0.9) * Math.sin(t * 3.1 + i * 1.7))) * (0.3 + 0.7 * speaking);
+    b.setAttribute("y", -h / 2); b.setAttribute("height", h);
+  });
+  const cloudOn = win(t, a("p1", 0.4), a("p3", 0.35), 0.4, 0.4);
+  sshow(cloud, cloudOn, `translate(1520 ${236 + (1 - cloudOn) * 14}) scale(${lerp(.9, 1, cloudOn)})`);
+  const servOn = win(t, a("p2", 0), a("p3", 0.3), 0.4, 0.4);
+  sshow(servers, servOn, `translate(1660 ${330 + (1 - servOn) * 16})`);
+  const grow = eo(p(t, a("p1", 0.7), 0.7)) * (1 - eio(p(t, a("p3", -0.3), 0.4)));
+  packets.forEach((c, i) => {
+    const u = ((i / packets.length) + t * 0.4) % 1;
+    sshow(c, u < grow ? 1 - Math.pow(u, 6) : 0);
+    const [x, y] = bez(u); c.setAttribute("cx", x); c.setAttribute("cy", y);
+  });
+  const [lx, ly] = bez(0.55);
+  const lockOn = win(t, a("p2", -0.1), a("p3", -0.15), 0.3, 0.3);
+  sshow(lock, lockOn, `translate(${lx} ${ly - 46}) scale(${lerp(.7, 1, eo(lockOn))})`);
+  const open = back(p(t, a("p2", 0.45), 0.3));
+  shackle.setAttribute("transform", `translate(${10 * open} ${-10 * open}) rotate(${22 * open} 12 -6)`);
+
+  // ---- beat 2: on the desktop
+  show(desk, clamp(win(t, a("p4", 0.0), a("p6", 0.05), 0.3, 0.25) + win(t, a("p9", -0.3), a("p11", -0.2), 0.3, 0.3)));
+  const wm = Math.min(eo(p(t, a("p4", -0.1), 0.45)), 1 - eio(p(t, a("p5", -0.3), 0.3)));
+  show(wordmark, wm, `scale(${lerp(1.06, 1, eo(p(t, a("p4", -0.1), 0.6))) * lerp(1, 0.94, eio(p(t, a("p5", -0.3), 0.3)))})`);
+  wordmark.style.letterSpacing = `${lerp(0.3, -0.045, eo(p(t, a("p4", -0.1), 0.7)))}em`;
+  show(bubble1, win(t, a("p5", -0.05), a("p6", -0.05), 0.3, 0.25), `translateY(${(1 - eo(p(t, a("p5", -0.05), 0.3))) * 24}px) scale(${lerp(.94, 1, back(p(t, a("p5", -0.05), 0.35)))})`);
+  show(calc, win(t, a("p5", 1.7), a("p6", 0), 0.3, 0.25), `scale(${lerp(.9, 1, back(p(t, a("p5", 1.7), 0.4)))})`);
+  models.forEach((g, i) => {
+    const m = win(t, a("p6", 0.45 + i * 0.12), a("p7", -0.15), 0.3, 0.25);
+    sshow(g, m, `translate(${840 + i * 120} ${535 + (1 - back(p(t, a("p6", 0.45 + i * 0.12), 0.4))) * 18})`);
+  });
+  const fenceDraw = eio(p(t, a("p6", 0.9), 0.55)), fenceOn = win(t, a("p6", 0.9), a("p7", -0.15), 0.1, 0.25);
+  sshow(fence, fenceOn); fence.style.clipPath = `inset(0 ${100 - fenceDraw * 100}% 0 0)`;
+  show(fenceTag, Math.min(eo(p(t, a("p6", 1.3), 0.3)), fenceOn), `translateY(${(1 - eo(p(t, a("p6", 1.3), 0.3))) * 10}px)`);
+  sshow(ringOnLap, win(t, a("p17", 0.2), T.end, 0.4, 0.3), `translate(960 535) scale(${1 + 0.06 * Math.sin(t * 3)})`);
+  ringLapDot.setAttribute("r", 20 + 3 * Math.sin(t * 3));
+
+  // ---- the overlay (illustrated scenes of beats 2 and 3)
+  const ovOn = clamp(win(t, a("p4", 0.35), a("p6", -0.1), 0.3, 0.25) + win(t, a("p9", -0.15), a("p11", -0.4), 0.3, 0.3));
+  show(ov, ovOn, `translateY(${(1 - eo(ovOn)) * -14}px)`);
+  if (ovOn > 0) {
+    const [status, chip, waiting, mode] = overlayState(t);
+    if (ovStatus.textContent !== status) ovStatus.textContent = status;
+    ovChip.textContent = chip; ovChip.className = "chip" + (waiting ? " wait" : ""); ovChip.style.display = chip ? "" : "none";
+    const breathe = 0.5 + 0.5 * Math.sin(t * 4);
+    if (mode === "listen") { ovArc.setAttribute("stroke-dasharray", `${20 + 10 * breathe} 100`); ovArc.setAttribute("transform", `rotate(${-90 + t * 40})`); }
+    if (mode === "work") { ovArc.setAttribute("stroke-dasharray", "28 100"); ovArc.setAttribute("transform", `rotate(${t * 420})`); }
+    if (mode === "done") ovArc.setAttribute("stroke-dasharray", "100 100");
+    if (mode === "eye") { ovArc.setAttribute("stroke-dasharray", "12 100"); ovArc.setAttribute("transform", `rotate(${t * 160})`); }
+    ovDot.setAttribute("r", mode === "eye" ? 0 : 10 + (mode === "listen" ? 4 * breathe : 2));
+    sshow(ovEye, mode === "eye" ? 1 : 0);
+  }
+
+  // ---- beat 3: the recorded takes, then two quick scenes
+  drawTake(t);
+  const vign = (el, t0, t1) => {
+    const i = eo(p(t, t0, 0.35)), o = eio(p(t, t1 - 0.3, 0.3));
+    show(el, Math.min(i, 1 - o), `translateX(${(1 - i) * 90 - o * 90}px)`);
+  };
+  vign(s9, a("p9", -0.3), a("p10", -0.1));
+  vign(s10, a("p10", -0.15), a("p11", -0.3));
+  const prog = clamp((t - a("p9", -0.25)) / 1.75), pr = Math.pow(prog, 1.1);
+  dlFill.style.width = (pr * 100).toFixed(2) + "%";
+  dlPct.textContent = pr >= 1 ? "Download complete ✓" : `${Math.floor(pr * 100)}% · ${(pr * 2.4).toFixed(1)} of 2.4 GB`;
+  dlPct.style.color = pr >= 1 ? BLUE : SLATE;
+  show(memChip, eo(p(t, a("p10", 0.5), 0.25)), `scale(${lerp(.8, 1, back(p(t, a("p10", 0.5), 0.3)))})`);
+  dials.forEach(({ strip, digit }, i) => {
+    const spin = Math.max(0, a("p10", 0.9 + i * 0.2) - t), target = (digit + 9) % 10;
+    strip.setAttribute("transform", `translate(0 ${-(spin > 0 ? (target + spin * 16) % 10 : target) * 150})`);
+  });
+
+  // ---- beat 4
+  const pOn = win(t, a("p11", -0.15), a("p13", 0.5), 0.3, 0.5);
+  const toCard = eio(p(t, a("p13", 0), 0.5));
+  show(pipe, pOn, `translate(0px, ${toCard * 60}px) scale(${lerp(1, .55, toCard)})`);
+  nodes.forEach((n, i) => {
+    const k = back(p(t, a("p11", -0.1) + i * 0.07, 0.35));
+    n.g.setAttribute("transform", `translate(${n.x} ${NY + (1 - clamp(k)) * 30})`); n.g.setAttribute("opacity", clamp(k * 1.4));
+  });
+  links.forEach((l, i) => l.setAttribute("stroke-dashoffset", 1 - eo(p(t, a("p11", 0) + i * 0.08, 0.35))));
+  fastPath.setAttribute("stroke-dashoffset", 1 - eo(p(t, a("p11", 0.1), 0.4)));
+  slowPath.setAttribute("stroke-dashoffset", 1 - eo(p(t, a("p11", 0.2), 0.4)));
+  sshow(d1, eo(p(t, a("p11", 0.4), 0.25))); sshow(rtr, eo(p(t, a("p11", 0.35), 0.25)));
+  const route = (t0, dur, fast) => {
+    const u = p(t, t0, dur), arc = fast ? fastPath : slowPath, L = arc.getTotalLength();
+    if (u <= 0 || u >= 1) return null;
+    if (u < 0.45) return [lerp(260, 860, eio(u / 0.45)), NY, 0];
+    if (u < 0.85) { const k = eio((u - 0.45) / 0.4), q = arc.getPointAtLength(k * L); return [q.x, q.y, k]; }
+    return [lerp(1300, 1620, eio((u - 0.85) / 0.15)), NY, 1];
+  };
+  const r1 = route(a("p11", 0.2), 1.7, true), r2 = route(a("p12", -0.35), 1.7, false), r = r1 || r2;
+  sshow(pulse, r ? 1 : 0); sshow(pulseGlow, r ? 1 : 0);
+  if (r) for (const c of [pulse, pulseGlow]) { c.setAttribute("cx", r[0]); c.setAttribute("cy", r[1]); }
+  fastHi.setAttribute("stroke-dasharray", `${r1 && r1[0] > 860 ? Math.min(1, r1[2]) : (t > a("p11", 1.9) ? 1 : 0)} 1`);
+  slowHi.setAttribute("stroke-dasharray", `${r2 && r2[0] > 860 ? Math.min(1, r2[2]) : (t > a("p12", 1.35) ? 1 : 0)} 1`);
+  nodes.forEach((n) => {
+    const lit = [r1, r2].some((q) => q && Math.abs(q[0] - n.x) < 60 && Math.abs(q[1] - NY) < 5);
+    n.c.setAttribute("stroke", lit ? BLUE : LINE);
+  });
+  const k1 = eo(p(t, a("p11", 1.3), 1.0)), k2 = eo(p(t, a("p12", 0.3), 1.1)), gone = 1 - eio(p(t, a("p13", -0.1), 0.3));
+  show(count1, Math.min(eo(p(t, a("p11", 1.15), 0.25)), pOn, gone), `translateY(${(1 - eo(p(t, a("p11", 1.15), 0.25))) * 12}px)`);
+  c1n.textContent = k1 >= 1 ? "0.08 s" : (0.077 * k1).toFixed(3).slice(0, 4) + " s";
+  show(count2, Math.min(eo(p(t, a("p12", 0.15), 0.25)), pOn, gone), `translateY(${(1 - eo(p(t, a("p12", 0.15), 0.25))) * 12}px)`);
+  c2n.textContent = (0.46 * k2).toFixed(2) + " s";
+  show(pipeNote, Math.min(eo(p(t, a("p11", 2.3), 0.4)), gone));
+  const gOn = win(t, a("p13", 0.2), a("p14", -0.25), 0.4, 0.3);
+  show(gpu, gOn, `translateY(${(1 - eo(p(t, a("p13", 0.2), 0.4))) * 30}px) scale(${lerp(.96, 1, eo(p(t, a("p13", 0.2), 0.4)))})`);
+  blades.setAttribute("transform", `rotate(${t * 240})`);
+  blkLLM.style.width = (47.5 * eo(p(t, a("p13", 0.6), 0.5))) + "%";
+  blkD1.style.width = (42.5 * eo(p(t, a("p13", 0.9), 0.5))) + "%";
+  blkD1.style.borderLeftWidth = t < a("p13", 0.9) ? "0" : "3px";
+
+  // ---- beat 5
+  promises.forEach(({ id, c, slash }) => {
+    const d = back(p(t, a(id, -0.05), 0.4)), out = eio(p(t, a("p17", -0.3), 0.4));
+    show(c, Math.min(clamp(d * 1.5), 1 - out), `translateY(${(1 - d) * -60 - out * 50}px)`);
+    slash.setAttribute("stroke-dashoffset", 1 - eo(p(t, a(id, 0.25), 0.3)));
+  });
+  const end = eo(p(t, T.end, 0.5));
+  show(endc, end, `scale(${lerp(.97, 1, end)})`);
+  show(endnote, end);
+
+  // ---- beat bar (hidden over the recordings, which fill the frame)
+  let bi = 0; T.beats.forEach((b, i) => { if (t >= b.t0) bi = i; });
+  beatBars.forEach((b, i) => (b.style.background = i < bi ? "#93C5FD" : i === bi ? BLUE : EDGE));
+  if (beatName.textContent !== T.beats[bi].label) beatName.textContent = T.beats[bi].label;
+  const overTake = win(t, a("p7", 0.1), P("F2").t1 + 0.15, 0.3, 0.3);
+  show(beatsEl, Math.min(eo(p(t, 0.5, 0.5)), 1 - eio(p(t, T.end - 0.25, 0.35)), 1 - overTake));
+
+  drawLines(t);
+}
+
+// ------------------------------------------------------------------ entry points
+function init(timeline) {
+  T = timeline;
+  T.byId = Object.fromEntries(T.items.map((x) => [x.id, x]));
+  timeLines();
+  buildLog();
+  draw(0);
+}
+// resolves once the frame of the recording on screen has been decoded (render.mjs waits on it)
+const settled = () => (take.style.display === "none" || !takeImg.src ? Promise.resolve() : takeImg.decode().catch(() => {}));
+function fit() {
+  const k = Math.min(innerWidth / 1920, innerHeight / 1080);
+  stage.style.transform = `scale(${k})`;
+  stage.style.marginRight = px(1920 * k - 1920); stage.style.marginBottom = px(1080 * k - 1080);
+}
+window.film = { init, draw, settled, ready: () => document.fonts.ready.then(() => document.fonts.check("800 40px Inter")) };
+
+// preview: ?play plays the film with its sound; ?t=12.5 shows one frame
+const q = new URLSearchParams(location.search);
+if (q.has("play") || q.has("t")) {
+  fit(); addEventListener("resize", fit);
+  fetch("out/timeline.json").then((r) => r.json()).then(async (tl) => {
+    await document.fonts.ready; init(tl);
+    if (q.has("t")) return draw(Number(q.get("t")));
+    const audio = new Audio("out/explainer.wav");
+    const go = H("div", "", document.body, "Click to play (with sound)"); go.id = "start";
+    go.onclick = () => { go.remove(); audio.play(); (function loop() { draw(audio.currentTime); if (!audio.ended) requestAnimationFrame(loop); })(); };
+  });
+}
+</script>
+</body>
+</html>
